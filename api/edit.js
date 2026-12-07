@@ -13,7 +13,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    // التحقق من تسجيل الدخول
+    // 1. التحقق من تسجيل الدخول
     const authHeader = req.headers.authorization || "";
     const token = authHeader.startsWith("Bearer ")
       ? authHeader.slice(7).trim()
@@ -23,9 +23,12 @@ export default async function handler(req, res) {
     const supabaseKey = process.env.SUPABASE_ANON_KEY;
 
     if (!token || !supabaseUrl || !supabaseKey) {
-      return res.status(401).json({ error: "سجل دخولك أولاً" });
+      return res.status(401).json({
+        error: "سجل دخولك أولاً"
+      });
     }
 
+    // 2. التحقق من المستخدم
     const authResponse = await fetch(
       `${supabaseUrl}/auth/v1/user`,
       {
@@ -50,7 +53,14 @@ export default async function handler(req, res) {
       });
     }
 
-    // التحقق من البيانات
+    // 3. التحقق من موافقة المستخدم
+    if (user.user_metadata?.chat_review_consent !== true) {
+      return res.status(403).json({
+        error: "يجب الموافقة على سياسة المراجعة أولاً",
+      });
+    }
+
+    // 4. التحقق من البيانات
     const { image, prompt } = req.body || {};
 
     if (
@@ -93,7 +103,7 @@ export default async function handler(req, res) {
       });
     }
 
-    // التحقق من حد استخدام تعديل الصور
+    // 5. التحقق من حد استخدام تعديل الصور
     const limitResponse = await fetch(
       `${supabaseUrl}/rest/v1/rpc/consume_edit_rate_limit`,
       {
@@ -108,7 +118,10 @@ export default async function handler(req, res) {
     );
 
     if (!limitResponse.ok) {
-      console.error("Edit rate limit error:", limitResponse.status);
+      console.error(
+        "Edit rate limit error:",
+        limitResponse.status
+      );
 
       return res.status(503).json({
         error: "تعذر التحقق من حد الاستخدام، حاول لاحقاً",
@@ -123,7 +136,7 @@ export default async function handler(req, res) {
       });
     }
 
-    // تجهيز مفتاح Photoroom
+    // 6. تجهيز مفتاح Photoroom
     const key = apiKey.startsWith("sandbox_")
       ? apiKey
       : `sandbox_${apiKey}`;
@@ -144,6 +157,7 @@ export default async function handler(req, res) {
     form.append("describeAnyChange.mode", "ai.auto");
     form.append("describeAnyChange.prompt", prompt.trim());
 
+    // 7. الاتصال بـ Photoroom
     const response = await fetch(
       "https://image-api.photoroom.com/v2/edit",
       {
