@@ -93,6 +93,37 @@ export default async function handler(req, res) {
       });
     }
 
+    // التحقق من حد استخدام تعديل الصور
+    const limitResponse = await fetch(
+      `${supabaseUrl}/rest/v1/rpc/consume_edit_rate_limit`,
+      {
+        method: "POST",
+        headers: {
+          apikey: supabaseKey,
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({}),
+      }
+    );
+
+    if (!limitResponse.ok) {
+      console.error("Edit rate limit error:", limitResponse.status);
+
+      return res.status(503).json({
+        error: "تعذر التحقق من حد الاستخدام، حاول لاحقاً",
+      });
+    }
+
+    const allowed = await limitResponse.json();
+
+    if (allowed !== true) {
+      return res.status(429).json({
+        error: "وصلت للحد المسموح: 3 تعديلات في الدقيقة. حاول بعد دقيقة.",
+      });
+    }
+
+    // تجهيز مفتاح Photoroom
     const key = apiKey.startsWith("sandbox_")
       ? apiKey
       : `sandbox_${apiKey}`;
