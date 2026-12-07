@@ -1,4 +1,5 @@
 
+
 module.exports = async (req, res) => {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
@@ -8,11 +9,13 @@ module.exports = async (req, res) => {
     // 1. التحقق من الجلسة
     const authHeader = req.headers.authorization || "";
     const token = authHeader.startsWith("Bearer ")
-      ? authHeader.slice(7)
+      ? authHeader.slice(7).trim()
       : "";
 
     if (!token) {
-      return res.status(401).json({ error: "يجب تسجيل الدخول أولاً" });
+      return res.status(401).json({
+        error: "يجب تسجيل الدخول أولاً"
+      });
     }
 
     const supabaseUrl = process.env.SUPABASE_URL;
@@ -20,7 +23,9 @@ module.exports = async (req, res) => {
     const groqKey = process.env.GROQ_API_KEY;
 
     if (!supabaseUrl || !supabaseKey || !groqKey) {
-      return res.status(500).json({ error: "Server configuration error" });
+      return res.status(500).json({
+        error: "Server configuration error"
+      });
     }
 
     // 2. التحقق من المستخدم
@@ -35,23 +40,36 @@ module.exports = async (req, res) => {
     );
 
     if (!authResponse.ok) {
-      return res.status(401).json({ error: "جلسة الدخول غير صالحة" });
+      return res.status(401).json({
+        error: "جلسة الدخول غير صالحة"
+      });
     }
 
     const user = await authResponse.json();
 
     if (!user?.id) {
-      return res.status(401).json({ error: "تعذر التحقق من المستخدم" });
+      return res.status(401).json({
+        error: "تعذر التحقق من المستخدم"
+      });
     }
 
-    // 3. فحص حجم الطلب
+    // 3. التحقق من موافقة المستخدم
+    if (user.user_metadata?.chat_review_consent !== true) {
+      return res.status(403).json({
+        error: "يجب الموافقة على سياسة المراجعة أولاً"
+      });
+    }
+
+    // 4. فحص حجم الطلب
     const body = req.body || {};
 
     if (
       Buffer.byteLength(JSON.stringify(body), "utf8") >
       5 * 1024 * 1024
     ) {
-      return res.status(413).json({ error: "حجم الطلب كبير جداً" });
+      return res.status(413).json({
+        error: "حجم الطلب كبير جداً"
+      });
     }
 
     let messages = Array.isArray(body.messages)
@@ -110,10 +128,12 @@ module.exports = async (req, res) => {
       );
 
     if (!messages.length) {
-      return res.status(400).json({ error: "Message is empty" });
+      return res.status(400).json({
+        error: "Message is empty"
+      });
     }
 
-    // 4. تحديد عدد الطلبات لكل مستخدم
+    // 5. تحديد عدد الطلبات لكل مستخدم
     const limitResponse = await fetch(
       `${supabaseUrl}/rest/v1/rpc/consume_chat_rate_limit`,
       {
@@ -128,7 +148,10 @@ module.exports = async (req, res) => {
     );
 
     if (!limitResponse.ok) {
-      console.error("Rate limit error:", await limitResponse.text());
+      console.error(
+        "Rate limit error:",
+        await limitResponse.text()
+      );
 
       return res.status(503).json({
         error: "تعذر التحقق من حد الاستخدام، حاول لاحقاً"
@@ -143,7 +166,7 @@ module.exports = async (req, res) => {
       });
     }
 
-    // 5. تحديد نوع الطلب
+    // 6. تحديد نوع الطلب
     const hasImage = messages.some(m =>
       Array.isArray(m.content) &&
       m.content.some(part => part.type === "image_url")
@@ -155,7 +178,7 @@ module.exports = async (req, res) => {
         "You are ALEX AI, a helpful assistant. Reply naturally in the user's language, especially Egyptian Arabic when appropriate. If the user sends an image, understand it and answer their question about it."
     });
 
-    // 6. الاتصال بـ Groq
+    // 7. الاتصال بـ Groq
     const response = await fetch(
       "https://api.groq.com/openai/v1/chat/completions",
       {
